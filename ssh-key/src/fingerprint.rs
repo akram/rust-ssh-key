@@ -8,11 +8,12 @@ use core::{
     fmt::{self, Display},
     str::{self, FromStr},
 };
+use crate::algorithm::{Sha256, Sha512};
+use digest::Digest;
 use encoding::{
     DigestWriter, Encode,
     base64::{Base64Unpadded, Encoding},
 };
-use sha2::{Digest, Sha256, Sha512};
 
 #[cfg(feature = "alloc")]
 use alloc::string::{String, ToString};

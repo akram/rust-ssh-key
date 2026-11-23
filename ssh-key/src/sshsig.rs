@@ -7,7 +7,7 @@ use encoding::{
     CheckedSum, Decode, DecodePem, Encode, EncodePem, Reader, Writer,
     pem::{LineEnding, PemLabel},
 };
-use sha2::Digest;
+use digest::Digest;
 use signature::Verifier;
 
 #[cfg(doc)]

@@ -4,15 +4,24 @@
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+// PPK v3's KDF (Argon2) and file-MAC (HMAC-SHA256) have no OpenSSL-backed
+// implementation -- see the guard at the top of `PpkContainer::new`, below,
+// for the full explanation. Everything in this file that's `argon2`/`hmac`/
+// `sha2`-dependent is v3-only and gated out accordingly; PPK v2 is
+// unaffected (`sha1_digest`/`hmac_sha1`, below, already backend-split).
+#[cfg(not(feature = "openssl"))]
 use argon2::Argon2;
 use core::fmt::{Debug, Display};
 use core::num::ParseIntError;
 use core::str::FromStr;
 use hex::FromHex;
+#[cfg(not(feature = "openssl"))]
 use hmac::digest::KeyInit;
+#[cfg(not(feature = "openssl"))]
 use hmac::{Hmac, Mac};
 #[cfg(not(feature = "openssl"))]
 use sha1::{Digest, Sha1};
+#[cfg(not(feature = "openssl"))]
 use sha2::Sha256;
 
 use crate::private::KeypairData;
@@ -77,6 +86,7 @@ use encoding::{Decode, Encode, LabelError, Reader};
 
 #[derive(Debug)]
 pub(crate) enum Kdf {
+    #[cfg(not(feature = "openssl"))]
     Argon2 { kdf: Argon2<'static>, salt: Vec<u8> },
     PpkV2,
 }
@@ -86,6 +96,7 @@ impl Kdf {
         Self::PpkV2
     }
 
+    #[cfg(not(feature = "openssl"))]
     pub(crate) fn new_v3(algorithm: &str, ppk: &PpkWrapper) -> Result<Self, PpkParseError> {
         let argon_algorithm = match algorithm {
             "Argon2i" => Ok(argon2::Algorithm::Argon2i),
@@ -123,6 +134,7 @@ impl Kdf {
         Ok(Self::Argon2 { kdf: argon, salt })
     }
 
+    #[cfg(not(feature = "openssl"))]
     pub(crate) fn derive(&self, password: &[u8], output: &mut [u8]) -> Result<(), argon2::Error> {
         match self {
             Kdf::Argon2 { kdf, salt } => kdf.hash_password_into(password, salt, output),
@@ -148,6 +160,7 @@ impl Cipher {
         password: &str,
     ) -> Result<(Aes256CbcKey, Aes256CbcIv, HmacKey), Error> {
         match &kdf {
+            #[cfg(not(feature = "openssl"))]
             Kdf::Argon2 { .. } => {
                 let mut key_iv_mac = vec![0; 80];
                 kdf.derive(password.as_bytes(), &mut key_iv_mac)
@@ -266,6 +279,7 @@ pub enum PpkParseError {
     UnsupportedFormatVersion(u8),
     UnsupportedEncryption(String),
     UnsupportedKdf(String),
+    #[cfg(not(feature = "openssl"))]
     Argon2(argon2::Error),
     Encrypted,
 }
@@ -295,6 +309,7 @@ impl Display for PpkParseError {
                 write!(f, "unsupported encryption mode: {:?}", encryption)
             }
             Self::UnsupportedKdf(kdf) => write!(f, "unsupported KDF: {:?}", kdf),
+            #[cfg(not(feature = "openssl"))]
             Self::Argon2(err) => write!(f, "Argon2 error: {:?}", err),
             Self::Encrypted => write!(f, "private key is encrypted"),
         }
@@ -383,6 +398,19 @@ pub(crate) struct PpkContainer {
 
 impl PpkContainer {
     pub(crate) fn new(mut ppk: PpkWrapper, passphrase: Option<String>) -> Result<Self, Error> {
+        // PPK v3's KDF (Argon2) and file-MAC (HMAC-SHA256) have no OpenSSL-backed
+        // implementation: Argon2 has never been a FIPS 140-approved algorithm (same
+        // category as bcrypt-pbkdf -- OpenSSL doesn't implement it, FIPS mode or
+        // not), so there's no OpenSSL backend to route this through. Checked once,
+        // up front, for both encrypted and plain v3 files (the file-MAC covers
+        // both) -- every `ppk.version == 3` branch below is unreachable past this
+        // point and cfg'd out accordingly on the `openssl` backend. PPK v2
+        // (`sha1_digest`/`hmac_sha1`, above) is unaffected.
+        #[cfg(feature = "openssl")]
+        if ppk.version == 3 {
+            return Err(PpkParseError::UnsupportedFormatVersion(3).into());
+        }
+
         let encryption = match ppk.values.get(&PpkKey::Encryption).map(String::as_str) {
             None | Some("none") => None,
             Some("aes256-cbc") => {
@@ -395,6 +423,7 @@ impl PpkContainer {
                         cipher: Cipher::Aes256Cbc,
                         passphrase,
                     }),
+                    #[cfg(not(feature = "openssl"))]
                     3 => match ppk.values.get(&PpkKey::KeyDerivation).map(String::as_str) {
                         None => {
                             return Err(PpkParseError::MissingValue(PpkKey::KeyDerivation).into());
@@ -448,6 +477,7 @@ impl PpkContainer {
         let hmac_key = match &encryption {
             None => match ppk.version {
                 2 => sha1_digest(&[PPK_V2_MAC_PREFIX.as_bytes()]),
+                #[cfg(not(feature = "openssl"))]
                 3 => HmacKey::default(),
                 _ => unreachable!(),
             },
@@ -457,6 +487,7 @@ impl PpkContainer {
         let expected_mac = {
             #[allow(clippy::unwrap_used)] // const key length
             match ppk.version {
+                #[cfg(not(feature = "openssl"))]
                 3 => {
                     let mut hmac = Hmac::<Sha256>::new_from_slice(&hmac_key).unwrap();
                     hmac.update(&mac_buffer);

@@ -120,8 +120,9 @@ pub use crate::{
         rsa::{RsaKeypair, RsaPrivateKey},
         sk::SkEd25519,
     },
-    sha2::Digest,
 };
+#[cfg(feature = "alloc")]
+pub use digest::Digest;
 
 #[cfg(feature = "ecdsa")]
 pub use self::ecdsa::{EcdsaKeypair, EcdsaPrivateKey};

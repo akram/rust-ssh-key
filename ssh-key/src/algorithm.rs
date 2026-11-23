@@ -5,8 +5,17 @@ mod name;
 
 use crate::{Error, Result};
 use core::{fmt, str};
+use digest::Digest;
 use encoding::{Label, LabelError};
-use sha2::{Digest, Sha256, Sha512};
+// The hash-related code in this module, and `Fingerprint::new()` (which
+// imports these same aliases), is generic over -- or written directly
+// against -- `D: Digest`. Rather than duplicating it per backend, these
+// aliases let the *type* pick the backend: OpenSSL-backed adapters for
+// `openssl`, RustCrypto's own `sha2` types otherwise.
+#[cfg(feature = "openssl")]
+pub(crate) use crate::openssl_digest::{OpenSslSha256 as Sha256, OpenSslSha512 as Sha512};
+#[cfg(not(feature = "openssl"))]
+pub(crate) use sha2::{Sha256, Sha512};
 
 #[cfg(feature = "alloc")]
 use alloc::{borrow::ToOwned, string::String, vec::Vec};

@@ -134,6 +134,8 @@ mod algorithm;
 mod error;
 mod fingerprint;
 mod kdf;
+#[cfg(feature = "openssl")]
+mod openssl_digest;
 
 #[cfg(feature = "alloc")]
 mod comment;
@@ -157,6 +159,12 @@ pub use crate::{
 };
 pub use cipher::{self, Cipher};
 pub use encoding::{self, pem::LineEnding};
+// Not available on the `openssl` backend: `sha2` isn't pulled in there at
+// all (`Fingerprint::new()`/`HashAlg::digest()` use OpenSSL-backed digest
+// adapters instead). A consumer constructing their own digest for
+// `sign_digest`/`verify_digest` on that backend needs a type implementing
+// `digest::Digest` some other way.
+#[cfg(feature = "sha2")]
 pub use sha2;
 
 #[cfg(feature = "std")]

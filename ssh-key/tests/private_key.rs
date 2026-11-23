@@ -24,7 +24,7 @@ const OPENSSH_DSA_EXAMPLE: &str = include_str!("examples/id_dsa_1024");
 const PPK_DSA_EXAMPLE: &str = include_str!("examples/id_dsa_1024.ppk");
 
 /// Same key, converted and encrypted by puttygen
-#[cfg(all(feature = "ppk", feature = "alloc", feature = "encryption"))]
+#[cfg(all(feature = "ppk", feature = "alloc"))]
 const PPK_DSA_EXAMPLE_ENCRYPTED: &str = include_str!("examples/id_dsa_1024_enc.ppk");
 
 /// ECDSA/P-256 OpenSSH-formatted public key
@@ -36,7 +36,7 @@ const OPENSSH_ECDSA_P256_EXAMPLE: &str = include_str!("examples/id_ecdsa_p256");
 const PPK_ECDSA_P256_EXAMPLE: &str = include_str!("examples/id_ecdsa_p256.ppk");
 
 /// Same key, converted and encrypted by puttygen
-#[cfg(all(feature = "ppk", feature = "p256", feature = "encryption"))]
+#[cfg(all(feature = "ppk", feature = "p256"))]
 const PPK_ECDSA_P256_EXAMPLE_ENCRYPTED: &str = include_str!("examples/id_ecdsa_p256_enc.ppk");
 
 /// ECDSA/P-384 OpenSSH-formatted public key
@@ -55,7 +55,7 @@ const OPENSSH_ED25519_EXAMPLE: &str = include_str!("examples/id_ed25519");
 const PPK_ED25519_EXAMPLE: &str = include_str!("examples/id_ed25519.ppk");
 
 /// Same key, converted and encrypted by puttygen
-#[cfg(all(feature = "ppk", feature = "ed25519", feature = "encryption"))]
+#[cfg(all(feature = "ppk", feature = "ed25519"))]
 const PPK_ED25519_EXAMPLE_ENCRYPTED: &str = include_str!("examples/id_ed25519_enc.ppk");
 
 /// Ed25519 OpenSSH-formatted private key with 64-column line wrapping
@@ -70,7 +70,14 @@ const OPENSSH_RSA_3072_EXAMPLE: &str = include_str!("examples/id_rsa_3072");
 const PPK_RSA_3072_EXAMPLE: &str = include_str!("examples/id_rsa_3072.ppk");
 
 /// Same key, converted and encrypted by puttygen
-#[cfg(all(feature = "ppk", feature = "rsa", feature = "encryption"))]
+//
+// `ppk` forwards its own `cipher/aes` (independent of `encryption`, which
+// is for OpenSSH "new format" keys specifically), so decoding this needs
+// only `ppk`/`rsa`, matching the test functions below that reference it
+// (pre-existing mismatch: the two cfg gates disagreed even before the
+// `encryption` split in RHOAIENG-97009, just never surfaced since every
+// consumer historically requested both features together).
+#[cfg(all(feature = "ppk", feature = "rsa"))]
 const PPK_RSA_3072_EXAMPLE_ENCRYPTED: &str = include_str!("examples/id_rsa_3072_enc.ppk");
 
 /// Same key, converted by puttygen
@@ -78,7 +85,7 @@ const PPK_RSA_3072_EXAMPLE_ENCRYPTED: &str = include_str!("examples/id_rsa_3072_
 const PPK_V2_RSA_3072_EXAMPLE: &str = include_str!("examples/id_rsa_3072.ppk2");
 
 /// Same key, converted and encrypted by puttygen
-#[cfg(all(feature = "ppk", feature = "rsa", feature = "encryption"))]
+#[cfg(all(feature = "ppk", feature = "rsa"))]
 const PPK_V2_RSA_3072_EXAMPLE_ENCRYPTED: &str = include_str!("examples/id_rsa_3072_enc.ppk2");
 
 /// RSA (4096-bit) OpenSSH-formatted public key
@@ -116,13 +123,13 @@ fn decode_dsa_openssh() {
     validate_dsa(PrivateKey::from_openssh(OPENSSH_DSA_EXAMPLE).unwrap());
 }
 
-#[cfg(all(feature = "ppk", feature = "alloc"))]
+#[cfg(all(feature = "ppk", feature = "alloc", not(feature = "openssl")))]
 #[test]
 fn decode_dsa_ppk() {
     validate_dsa(PrivateKey::from_ppk(PPK_DSA_EXAMPLE, None).unwrap());
 }
 
-#[cfg(all(feature = "ppk", feature = "alloc", feature = "encryption"))]
+#[cfg(all(feature = "ppk", feature = "alloc", not(feature = "openssl")))]
 #[test]
 fn decode_dsa_ppk_encrypted() {
     validate_dsa(PrivateKey::from_ppk(PPK_DSA_EXAMPLE_ENCRYPTED, Some("123".into())).unwrap());
@@ -177,13 +184,13 @@ fn decode_ecdsa_p256_openssh() {
     validate_ecdsa_p256(PrivateKey::from_openssh(OPENSSH_ECDSA_P256_EXAMPLE).unwrap());
 }
 
-#[cfg(all(feature = "ppk", feature = "p256"))]
+#[cfg(all(feature = "ppk", feature = "p256", not(feature = "openssl")))]
 #[test]
 fn decode_ecdsa_p256_ppk() {
     validate_ecdsa_p256(PrivateKey::from_ppk(PPK_ECDSA_P256_EXAMPLE, None).unwrap());
 }
 
-#[cfg(all(feature = "ppk", feature = "p256", feature = "encryption"))]
+#[cfg(all(feature = "ppk", feature = "p256", not(feature = "openssl")))]
 #[test]
 fn decode_ecdsa_p256_ppk_encrypted() {
     validate_ecdsa_p256(
@@ -331,13 +338,13 @@ fn decode_ed25519_openssh() {
 }
 
 #[test]
-#[cfg(all(feature = "ppk", feature = "ed25519"))]
+#[cfg(all(feature = "ppk", feature = "ed25519", not(feature = "openssl")))]
 fn decode_ed25519_ppk() {
     validate_ed25519(PrivateKey::from_ppk(PPK_ED25519_EXAMPLE, None).unwrap());
 }
 
 #[test]
-#[cfg(all(feature = "ppk", feature = "ed25519", feature = "encryption"))]
+#[cfg(all(feature = "ppk", feature = "ed25519", not(feature = "openssl")))]
 fn decode_ed25519_ppk_encrypted() {
     validate_ed25519(
         PrivateKey::from_ppk(PPK_ED25519_EXAMPLE_ENCRYPTED, Some("123".into())).unwrap(),
@@ -379,13 +386,13 @@ fn decode_rsa_3072_openssh() {
 }
 
 #[test]
-#[cfg(all(feature = "rsa", feature = "ppk"))]
+#[cfg(all(feature = "rsa", feature = "ppk", not(feature = "openssl")))]
 fn decode_rsa_3072_ppk() {
     validate_rsa_3072(PrivateKey::from_ppk(PPK_RSA_3072_EXAMPLE, None).unwrap());
 }
 
 #[test]
-#[cfg(all(feature = "rsa", feature = "ppk"))]
+#[cfg(all(feature = "rsa", feature = "ppk", not(feature = "openssl")))]
 fn decode_rsa_3072_ppk_encrypted() {
     validate_rsa_3072(
         PrivateKey::from_ppk(PPK_RSA_3072_EXAMPLE_ENCRYPTED, Some("123".into())).unwrap(),

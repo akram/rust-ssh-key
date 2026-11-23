@@ -42,7 +42,7 @@ use {
         vec::Vec,
     },
     encoding::Encode,
-    sha2::Digest,
+    digest::Digest,
 };
 
 #[cfg(all(feature = "alloc", feature = "serde"))]

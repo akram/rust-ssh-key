@@ -21,13 +21,18 @@ rust-version = "1.87"
 cipher = { package = "ssh-cipher", version = "0.3", features = ["encoding", "zeroize"] }
 ctutils = { version = "0.4.8", default-features = false }
 encoding = { package = "ssh-encoding", version = "0.3", features = ["base64", "digest", "pem", "ctutils", "zeroize"] }
-sha2 = { version = "0.11", default-features = false }
+# Just the `Digest` trait (for the generic bound on `sign_digest`/
+# `verify_digest`, which don't need a concrete hasher type -- a caller
+# supplies their own). Always available, unlike `sha2` below, which is
+# backend-selectable (OpenSSL doesn't need the RustCrypto crate at all).
+digest = { version = "0.11", default-features = false }
 signature = { version = "3", default-features = false }
 zeroize = { version = "1.9", default-features = false }
 
 # optional dependencies
 argon2 = { version = "0.6", optional = true, default-features = false, features = ["alloc"] }
 bcrypt-pbkdf = { version = "0.11", optional = true, default-features = false, features = ["alloc"] }
+sha2 = { version = "0.11", optional = true, default-features = false }
 dsa = { version = "0.7", optional = true, default-features = false, features = ["hazmat"] }
 ed25519-dalek = { version = "3", optional = true, default-features = false }
 hex = { version = "0.4", optional = true, default-features = false, features = ["alloc"] }
@@ -46,6 +51,10 @@ sha1 = { version = "0.11", optional = true, default-features = false, features =
 hex-literal = "1"
 chacha20 = { version = "0.10", features = ["rng"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
+# Cross-checked against the OpenSSL backend's own digest adapters in
+# openssl_digest.rs's own tests, regardless of which release feature set
+# is active; never shipped (dev-only).
+sha2 = { version = "0.11", default-features = false }
 
 [features]
 default = ["ecdsa", "rand_core", "std"]
@@ -85,7 +94,20 @@ p521 = ["dep:p521", "ecdsa"]
 ## routes it through OpenSSL instead, so `ppk` itself no longer forwards
 ## `dep:sha1` directly. A consumer not using `openssl` must separately
 ## request the `sha1` feature below for the RustCrypto backend.
-ppk = ["dep:hex", "alloc", "cipher/aes", "dep:hmac", "dep:argon2"]
+# PPK v2 only; v3's Argon2 KDF and HMAC-SHA256 file-MAC are forwarded
+# separately below (`argon2`/`hmac`), since v3 has no OpenSSL-backed
+# implementation at all (Argon2 has never been a FIPS 140-approved
+# algorithm, same category as bcrypt-pbkdf) and is simply unsupported on
+# that backend -- see the guard in ppk.rs's `PpkContainer::new`.
+ppk = ["dep:hex", "alloc", "cipher/aes"]
+# Needed by PPK v2's RustCrypto HMAC-SHA1 file-MAC (ppk.rs's `hmac_sha1`,
+# the `not(feature = "openssl")` arm) and by v3's HMAC-SHA256 file-MAC.
+hmac = ["dep:hmac"]
+# PPK v3 only (Argon2 KDF). Not forwarded on the `openssl` backend.
+argon2 = ["dep:argon2"]
+# `HashAlg::digest()`/`Fingerprint::new()`'s RustCrypto backend, and PPK
+# v3's HMAC-SHA256 file-MAC. Not forwarded on the `openssl` backend.
+sha2 = ["dep:sha2"]
 rand_core = ["dep:rand_core", "cipher/rand_core"]
 # Backend-agnostic: RSA key *type* support (Mpint-based storage, no
 # RustCrypto `rsa` crate needed for that by itself). `rsa-rust-crypto`

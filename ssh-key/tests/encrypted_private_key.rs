@@ -226,7 +226,12 @@ fn decrypt_openssh_aes256_cbc() {
     );
 }
 
-#[cfg(feature = "encryption")]
+// AES-GCM-encrypted openssh-key-v1 keys are only decryptable on the
+// RustCrypto backend: the `openssl` backend refuses GCM outright (the
+// format's IV is KDF-derived and application-supplied, which FIPS forbids
+// for GCM -- see ssh-cipher's `openssl_aes` module docs), so decryption is
+// expected to fail there rather than silently fall back.
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 #[test]
 fn decrypt_openssh_aes128_gcm() {
     let key_enc = PrivateKey::from_openssh(OPENSSH_AES128_GCM_ED25519_EXAMPLE).unwrap();
@@ -238,7 +243,7 @@ fn decrypt_openssh_aes128_gcm() {
     );
 }
 
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 #[test]
 fn decrypt_openssh_aes256_gcm() {
     let key_enc = PrivateKey::from_openssh(OPENSSH_AES256_GCM_ED25519_EXAMPLE).unwrap();
@@ -248,6 +253,15 @@ fn decrypt_openssh_aes256_gcm() {
         PrivateKey::from_openssh(OPENSSH_ED25519_EXAMPLE).unwrap(),
         key_dec
     );
+}
+
+// ...and pin that refusal on the `openssl` backend.
+#[cfg(all(feature = "encryption", feature = "openssl"))]
+#[test]
+fn decrypt_openssh_aes256_gcm_refused() {
+    let key_enc = PrivateKey::from_openssh(OPENSSH_AES256_GCM_ED25519_EXAMPLE).unwrap();
+    assert_eq!(Cipher::Aes256Gcm, key_enc.cipher());
+    assert!(key_enc.decrypt(PASSWORD).is_err());
 }
 
 #[cfg(feature = "encryption")]

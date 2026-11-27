@@ -267,13 +267,27 @@ impl Cipher {
     /// Returns [`Error::Length`] in the event that `buffer` is not a multiple of the cipher's
     /// block size.
     #[cfg_attr(
-        not(any(feature = "aes-rust-crypto", feature = "tdes", feature = "openssl")),
+        not(any(
+            feature = "aes-rust-crypto",
+            feature = "tdes",
+            all(feature = "aes", feature = "openssl")
+        )),
         allow(unused_variables)
     )]
     pub fn decrypt(self, key: &[u8], iv: &[u8], buffer: &mut [u8], tag: Option<Tag>) -> Result<()> {
         match self {
+            // AES-GCM is deliberately refused on the `openssl` backend: the
+            // SSH private-key file formats this crate serves derive the AEAD
+            // nonce from the KDF output (openssh-key-v1 splits the bcrypt
+            // stream into key‖iv), so the IV necessarily arrives from the
+            // caller rather than being generated inside the encryption
+            // call -- which FIPS forbids for AES-GCM. Refusing the mode is
+            // the only compliant option; see `openssl_aes`'s module docs.
             #[cfg(all(feature = "aes", feature = "openssl"))]
-            Self::Aes128Gcm | Self::Aes256Gcm => openssl_aes::decrypt_aead(self, key, iv, buffer, tag),
+            Self::Aes128Gcm | Self::Aes256Gcm => {
+                let _ = (key, iv, tag);
+                Err(Error::UnsupportedCipher(self))
+            }
             #[cfg(all(feature = "aes-rust-crypto", not(feature = "openssl")))]
             Self::Aes128Gcm => {
                 let cipher = Aes128Gcm::new_from_slice(key).map_err(|_| Error::KeySize)?;
@@ -386,14 +400,22 @@ impl Cipher {
     /// Returns [`Error::Length`] in the event that `buffer` is not a multiple of the cipher's
     /// block size.
     #[cfg_attr(
-        not(any(feature = "aes-rust-crypto", feature = "tdes", feature = "openssl")),
+        not(any(
+            feature = "aes-rust-crypto",
+            feature = "tdes",
+            all(feature = "aes", feature = "openssl")
+        )),
         allow(unused_variables)
     )]
     pub fn encrypt(self, key: &[u8], iv: &[u8], buffer: &mut [u8]) -> Result<Option<Tag>> {
         match self {
+            // AES-GCM is deliberately refused on the `openssl` backend; see
+            // the comment on the decrypt arm above and `openssl_aes`'s
+            // module docs.
             #[cfg(all(feature = "aes", feature = "openssl"))]
             Self::Aes128Gcm | Self::Aes256Gcm => {
-                openssl_aes::encrypt_aead(self, key, iv, buffer).map(Some)
+                let _ = (key, iv);
+                Err(Error::UnsupportedCipher(self))
             }
             #[cfg(all(feature = "aes-rust-crypto", not(feature = "openssl")))]
             Self::Aes128Gcm => {

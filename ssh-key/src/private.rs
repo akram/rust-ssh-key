@@ -607,15 +607,33 @@ impl PrivateKey {
     ///
     /// # Errors
     /// Returns `Error::AlgorithmUnknown` if the algorithm is unsupported.
+    ///
+    /// # Panics
+    /// On the `openssl` backend, panics if the OpenSSL RBG fails.
     #[cfg(feature = "rand_core")]
     #[allow(unreachable_code, unused_variables)]
     pub fn random<R: CryptoRng + ?Sized>(rng: &mut R, algorithm: Algorithm) -> Result<Self> {
+        // The checkint is not secret, but on the `openssl` backend all
+        // randomness in key generation comes out of the module's own RBG
+        // (same policy as the per-algorithm `random` functions).
+        #[cfg(feature = "openssl")]
+        let checkint = {
+            let mut buf = [0u8; 4];
+            openssl::rand::rand_bytes(&mut buf).expect("OpenSSL RAND_bytes failed");
+            u32::from_ne_bytes(buf)
+        };
+        #[cfg(not(feature = "openssl"))]
         let checkint = rng.next_u32();
 
         let key_data = match algorithm {
             #[cfg(feature = "dsa")]
             Algorithm::Dsa => KeypairData::from(DsaKeypair::random(rng)?),
-            #[cfg(any(feature = "p256", feature = "p384", feature = "p521", feature = "openssl"))]
+            #[cfg(any(
+                feature = "p256",
+                feature = "p384",
+                feature = "p521",
+                feature = "openssl"
+            ))]
             Algorithm::Ecdsa { curve } => KeypairData::from(EcdsaKeypair::random(rng, curve)?),
             #[cfg(any(feature = "ed25519", feature = "openssl"))]
             Algorithm::Ed25519 => KeypairData::from(Ed25519Keypair::random(rng)),

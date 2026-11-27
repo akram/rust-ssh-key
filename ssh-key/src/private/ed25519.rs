@@ -21,7 +21,26 @@ impl Ed25519PrivateKey {
     pub const BYTE_SIZE: usize = 32;
 
     /// Generate a random Ed25519 private key.
-    #[cfg(feature = "rand_core")]
+    ///
+    /// On this backend the seed comes out of the OpenSSL module's own RBG
+    /// (`RAND_bytes`), not the caller's out-of-module RNG -- FIPS key
+    /// generation must use the module's entropy source, the same policy as
+    /// [`RsaKeypair::random`](crate::private::RsaKeypair::random) and
+    /// [`EcdsaKeypair::random`](crate::private::EcdsaKeypair::random) here.
+    /// The `_rng` stays in the signature so callers don't need to know which
+    /// backend is compiled in.
+    ///
+    /// # Panics
+    /// Panics if the OpenSSL RBG fails.
+    #[cfg(all(feature = "rand_core", feature = "openssl"))]
+    pub fn random<R: CryptoRng + ?Sized>(_rng: &mut R) -> Self {
+        let mut key_bytes = [0u8; Self::BYTE_SIZE];
+        openssl::rand::rand_bytes(&mut key_bytes).expect("OpenSSL RAND_bytes failed");
+        Self(key_bytes)
+    }
+
+    /// Generate a random Ed25519 private key.
+    #[cfg(all(feature = "rand_core", not(feature = "openssl")))]
     pub fn random<R: CryptoRng + ?Sized>(rng: &mut R) -> Self {
         let mut key_bytes = [0u8; Self::BYTE_SIZE];
         rng.fill_bytes(&mut key_bytes);

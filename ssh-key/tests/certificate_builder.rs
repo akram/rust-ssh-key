@@ -7,6 +7,8 @@
 ))]
 
 use chacha20::{ChaCha8Rng, rand_core::SeedableRng};
+// Only the non-openssl pinned-nonce assertions decode expected nonces.
+#[cfg(not(feature = "openssl"))]
 use hex_literal::hex;
 use ssh_key::{Algorithm, PrivateKey, certificate};
 
@@ -75,6 +77,12 @@ fn ed25519_sign_and_verify() {
 
     let cert = cert_builder.sign(&ca_key).unwrap();
     assert_eq!(cert.algorithm(), Algorithm::Ed25519);
+    // The OpenSSL backend generates Ed25519 keys via OpenSSL's own RNG rather
+    // than consuming the seeded `rng` passed in here (consistent with
+    // routing all randomness through a single, FIPS-relevant RNG), so the
+    // nonce's exact bytes -- which depend on how much of that seeded stream
+    // key generation consumed first -- aren't reproducible across backends.
+    #[cfg(not(feature = "openssl"))]
     assert_eq!(cert.nonce(), &hex!("321fdf7e0a2afe803308f394f54c6abe"));
     assert_eq!(cert.public_key(), subject_key.public_key().key_data());
     assert_eq!(cert.serial(), SERIAL);
@@ -185,6 +193,9 @@ R6qbyo6hPuCiV9cAAAAAAQID
         cert.signature_key().algorithm(),
         Algorithm::Rsa { hash: None }
     );
+    // Same backend-dependent rng-stream position as in the tests above: the
+    // OpenSSL backend's Ed25519 keygen doesn't consume the seeded `rng`.
+    #[cfg(not(feature = "openssl"))]
     assert_eq!(cert.nonce(), &hex!("55742ecb25ee56057b9e35eae54c40a9"));
     assert_eq!(cert.public_key(), subject_key.public_key().key_data());
     assert_eq!(cert.signature_key(), ca_key.public_key().key_data());

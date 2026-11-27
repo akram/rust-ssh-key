@@ -5,20 +5,27 @@ mod name;
 
 use crate::{Error, Result};
 use core::{fmt, str};
+#[cfg(any(feature = "sha2", feature = "openssl"))]
 use digest::Digest;
 use encoding::{Label, LabelError};
 // The hash-related code in this module, and `Fingerprint::new()` (which
 // imports these same aliases), is generic over -- or written directly
 // against -- `D: Digest`. Rather than duplicating it per backend, these
 // aliases let the *type* pick the backend: OpenSSL-backed adapters for
-// `openssl`, RustCrypto's own `sha2` types otherwise.
+// `openssl`, RustCrypto's own `sha2` types otherwise. One of the two
+// backends must be requested for that code to exist at all: `sha2` is
+// optional (FIPS builds don't compile RustCrypto hashes in), so a build
+// with neither feature has no `Sha256`/`Sha512` to alias -- and no
+// `digest()`/`Fingerprint::new()` either.
 #[cfg(feature = "openssl")]
 pub(crate) use crate::openssl_digest::{OpenSslSha256 as Sha256, OpenSslSha512 as Sha512};
-#[cfg(not(feature = "openssl"))]
+#[cfg(all(feature = "sha2", not(feature = "openssl")))]
 pub(crate) use sha2::{Sha256, Sha512};
 
+#[cfg(all(feature = "alloc", any(feature = "sha2", feature = "openssl")))]
+use alloc::vec::Vec;
 #[cfg(feature = "alloc")]
-use alloc::{borrow::ToOwned, string::String, vec::Vec};
+use alloc::{borrow::ToOwned, string::String};
 
 #[cfg(feature = "alloc")]
 pub use name::AlgorithmName;
@@ -466,7 +473,7 @@ impl HashAlg {
     }
 
     /// Compute a digest of the given message using this hash function.
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", any(feature = "sha2", feature = "openssl")))]
     #[must_use]
     pub fn digest(self, msg: &[u8]) -> Vec<u8> {
         match self {
@@ -503,15 +510,18 @@ impl str::FromStr for HashAlg {
 }
 
 /// Associate an SSH [`HashAlg`] with the given type.
+#[cfg(any(feature = "sha2", feature = "openssl"))]
 pub trait AssociatedHashAlg: Digest {
     /// Algorithm identifier for this hash.
     const HASH_ALG: HashAlg;
 }
 
+#[cfg(any(feature = "sha2", feature = "openssl"))]
 impl AssociatedHashAlg for Sha256 {
     const HASH_ALG: HashAlg = HashAlg::Sha256;
 }
 
+#[cfg(any(feature = "sha2", feature = "openssl"))]
 impl AssociatedHashAlg for Sha512 {
     const HASH_ALG: HashAlg = HashAlg::Sha512;
 }

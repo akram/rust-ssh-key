@@ -3,17 +3,26 @@
 mod randomart;
 
 use self::randomart::Randomart;
-use crate::{Error, HashAlg, Result, public};
+// One of the two digest backends must be requested for `Fingerprint::new`
+// to exist: `sha2` is optional (FIPS builds use the OpenSSL adapters via
+// the `openssl` feature instead), so a build with neither feature has no
+// SHA-2 implementation to fingerprint with.
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+use crate::algorithm::{Sha256, Sha512};
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+use crate::public;
+use crate::{Error, HashAlg, Result};
 use core::{
     fmt::{self, Display},
     str::{self, FromStr},
 };
-use crate::algorithm::{Sha256, Sha512};
+#[cfg(any(feature = "sha2", feature = "openssl"))]
 use digest::Digest;
-use encoding::{
-    DigestWriter, Encode,
-    base64::{Base64Unpadded, Encoding},
-};
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+use encoding::DigestWriter;
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+use encoding::Encode;
+use encoding::base64::{Base64Unpadded, Encoding};
 
 #[cfg(feature = "alloc")]
 use alloc::string::{String, ToString};
@@ -21,6 +30,7 @@ use alloc::string::{String, ToString};
 use serde::{Deserialize, Serialize, de, ser};
 
 /// Fingerprint encoding error message.
+#[cfg(any(feature = "sha2", feature = "openssl"))]
 const FINGERPRINT_ERR_MSG: &str = "fingerprint encoding error";
 
 /// SSH public key fingerprints.
@@ -59,6 +69,7 @@ impl Fingerprint {
 
     /// Create a fingerprint of the given public key data using the provided
     /// hash algorithm.
+    #[cfg(any(feature = "sha2", feature = "openssl"))]
     #[must_use]
     #[allow(clippy::missing_panics_doc, reason = "should not panic")]
     pub fn new(algorithm: HashAlg, public_key: &public::KeyData) -> Self {

@@ -1,13 +1,16 @@
 //! `sshsig` implementation.
 
-use crate::{Algorithm, AssociatedHashAlg, Error, HashAlg, Result, Signature, SigningKey, public};
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+use crate::AssociatedHashAlg;
+use crate::{Algorithm, Error, HashAlg, Result, Signature, SigningKey, public};
 use alloc::{string::String, string::ToString, vec::Vec};
 use core::str::FromStr;
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+use digest::Digest;
 use encoding::{
     CheckedSum, Decode, DecodePem, Encode, EncodePem, Reader, Writer,
     pem::{LineEnding, PemLabel},
 };
-use digest::Digest;
 use signature::Verifier;
 
 #[cfg(doc)]
@@ -117,6 +120,9 @@ impl SshSig {
     /// - Returns [`Error::Crypto`] in the event of an error occurring in the cryptographic
     ///   implementation.
     /// - Returns [`Error::Namespace`] if the namespace is empty.
+    ///
+    /// Requires a SHA-2 backend: enable the `sha2` or `openssl` feature.
+    #[cfg(any(feature = "sha2", feature = "openssl"))]
     pub fn sign<S: SigningKey>(
         signing_key: &S,
         namespace: &str,
@@ -139,6 +145,7 @@ impl SshSig {
     /// - Returns [`Error::Crypto`] in the event of an error occurring in the cryptographic
     ///   implementation.
     /// - Returns [`Error::Namespace`] if the namespace is empty.
+    #[cfg(any(feature = "sha2", feature = "openssl"))]
     pub fn sign_digest<S, D>(signing_key: &S, namespace: &str, digest: D) -> Result<Self>
     where
         S: SigningKey,
@@ -195,6 +202,9 @@ impl SshSig {
     ///
     /// # Errors
     /// Returns [`Error::Namespace`] if the namespace is empty.
+    ///
+    /// Requires a SHA-2 backend: enable the `sha2` or `openssl` feature.
+    #[cfg(any(feature = "sha2", feature = "openssl"))]
     pub fn signed_data(namespace: &str, hash_alg: HashAlg, msg: &[u8]) -> Result<Vec<u8>> {
         Self::signed_data_for_prehash(namespace, hash_alg, hash_alg.digest(msg).as_slice())
     }

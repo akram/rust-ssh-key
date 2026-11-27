@@ -340,7 +340,8 @@ impl Builder {
         cert.encode_tbs(&mut tbs_cert)?;
         cert.signature = signing_key.try_sign(&tbs_cert)?;
 
-        #[cfg(debug_assertions)]
+        // Requires a SHA-2 backend like `validate_at` itself does.
+        #[cfg(all(debug_assertions, any(feature = "sha2", feature = "openssl")))]
         cert.validate_at(
             cert.valid_after,
             &[cert.signature_key.fingerprint(Default::default())],

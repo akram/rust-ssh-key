@@ -130,7 +130,9 @@ pub use self::ecdsa::{EcdsaKeypair, EcdsaPrivateKey};
 #[cfg(all(feature = "alloc", feature = "ecdsa"))]
 pub use self::sk::SkEcdsaSha2NistP256;
 
-use crate::{Algorithm, Cipher, Error, Fingerprint, HashAlg, Kdf, PublicKey, Result, public};
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+use crate::Fingerprint;
+use crate::{Algorithm, Cipher, Error, HashAlg, Kdf, PublicKey, Result, public};
 use cipher::Tag;
 use core::str;
 use ctutils::{Choice, CtEq};
@@ -139,9 +141,10 @@ use encoding::{
     pem::{LineEnding, PemLabel},
 };
 
+#[cfg(all(feature = "alloc", any(feature = "sha2", feature = "openssl")))]
+use crate::AssociatedHashAlg;
 #[cfg(feature = "alloc")]
 use {
-    crate::AssociatedHashAlg,
     alloc::{string::String, vec::Vec},
     zeroize::Zeroizing,
 };
@@ -353,9 +356,11 @@ impl PrivateKey {
     ///
     /// [PROTOCOL.sshsig]: https://cvsweb.openbsd.org/src/usr.bin/ssh/PROTOCOL.sshsig?annotate=HEAD
     ///
+    /// Requires a SHA-2 backend: enable the `sha2` or `openssl` feature.
+    ///
     /// # Errors
     /// Propagates errors from [`SshSig::sign`].
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", any(feature = "sha2", feature = "openssl")))]
     pub fn sign(&self, namespace: &str, hash_alg: HashAlg, msg: &[u8]) -> Result<SshSig> {
         SshSig::sign(self, namespace, hash_alg, msg)
     }
@@ -368,7 +373,7 @@ impl PrivateKey {
     ///
     /// # Errors
     /// Propagates errors from [`SshSig::sign_digest`].
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", any(feature = "sha2", feature = "openssl")))]
     pub fn sign_digest<D: AssociatedHashAlg + Digest>(
         &self,
         namespace: &str,
@@ -570,6 +575,7 @@ impl PrivateKey {
     /// Compute key fingerprint.
     ///
     /// Use [`Default::default()`] to use the default hash function (SHA-256).
+    #[cfg(any(feature = "sha2", feature = "openssl"))]
     #[must_use]
     pub fn fingerprint(&self, hash_alg: HashAlg) -> Fingerprint {
         self.public_key.fingerprint(hash_alg)

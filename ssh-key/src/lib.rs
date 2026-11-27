@@ -149,7 +149,7 @@ mod signature;
 mod sshsig;
 
 pub use crate::{
-    algorithm::{Algorithm, AssociatedHashAlg, EcdsaCurve, HashAlg, KdfAlg},
+    algorithm::{Algorithm, EcdsaCurve, HashAlg, KdfAlg},
     authorized_keys::AuthorizedKeys,
     error::{Error, Result},
     fingerprint::Fingerprint,
@@ -157,6 +157,10 @@ pub use crate::{
     private::PrivateKey,
     public::PublicKey,
 };
+// Only exists when a SHA-2 backend is compiled in (`sha2` or `openssl`);
+// see the trait's own cfg in algorithm.rs.
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+pub use crate::algorithm::AssociatedHashAlg;
 pub use cipher::{self, Cipher};
 pub use encoding::{self, pem::LineEnding};
 // Not available on the `openssl` backend: `sha2` isn't pulled in there at

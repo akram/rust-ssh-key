@@ -55,6 +55,11 @@ getrandom = { version = "0.4", features = ["sys_rng"] }
 # openssl_digest.rs's own tests, regardless of which release feature set
 # is active; never shipped (dev-only).
 sha2 = { version = "0.11", default-features = false }
+# Self dev-dependency: turns the `sha2` feature on for test/bench builds
+# only, so the test suite can exercise the SHA-2-dependent APIs
+# (`fingerprint`, sshsig sign/verify, certificate validation, ...) without
+# forcing a SHA-2 backend on downstream users of the default feature set.
+ssh-key = { path = ".", features = ["sha2"] }
 
 [features]
 default = ["ecdsa", "rand_core", "std"]
@@ -79,8 +84,10 @@ getrandom = ["cipher/getrandom", "rand_core"]
 # OpenSSL build. Pulls in `ecdsa` for the EcdsaKeypair/EcdsaPublicKey types
 # (Ed25519's and RSA's equivalents are not feature-gated); this only swaps
 # the signing/verification backend, not key storage/encoding. Also routes
-# `encryption`/`ppk`'s AES-CBC/CTR/GCM (ssh-cipher's `aes` marker) through
-# OpenSSL instead of RustCrypto.
+# `encryption`/`ppk`'s AES-CBC/CTR (ssh-cipher's `aes` marker) through
+# OpenSSL instead of RustCrypto; AES-GCM is refused on that backend (the
+# SSH key-file formats can only supply KDF-derived IVs, which FIPS forbids
+# for GCM -- see ssh-cipher's `openssl_aes` module docs).
 openssl = ["dep:openssl", "std", "ecdsa", "cipher/openssl"]
 # Explicit opt-in for ssh-cipher's RustCrypto AES-CBC/CTR/GCM backend, not
 # implied by `encryption`/`ppk` alone -- a consumer picks this when it

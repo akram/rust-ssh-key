@@ -414,7 +414,8 @@ mod openssl_ecdsa_keygen {
     }
 
     fn padded<const N: usize>(bn: &BigNumRef) -> Result<EcdsaPrivateKey<N>> {
-        let padded = bn.to_vec_padded(N as i32).map_err(|_| Error::Crypto)?;
+        let size = i32::try_from(N).map_err(|_| Error::Crypto)?;
+        let padded = bn.to_vec_padded(size).map_err(|_| Error::Crypto)?;
         let array: [u8; N] = padded.try_into().map_err(|_| Error::Crypto)?;
         Ok(EcdsaPrivateKey::<N>::from(array))
     }

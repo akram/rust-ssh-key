@@ -9,9 +9,11 @@ mod unix_time;
 pub use self::{builder::Builder, cert_type::CertType, field::Field, options_map::OptionsMap};
 
 use crate::{
-    Algorithm, Comment, Error, Fingerprint, HashAlg, Result, Signature,
+    Algorithm, Comment, Error, Result, Signature,
     public::{KeyData, SshFormat},
 };
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+use crate::{Fingerprint, HashAlg};
 use alloc::{
     string::{String, ToString},
     vec::Vec,
@@ -392,7 +394,7 @@ impl Certificate {
     ///
     /// # Errors
     /// Returns [`Error::CertificateValidation`] if the certificate failed to validate
-    #[cfg(feature = "std")]
+    #[cfg(all(feature = "std", any(feature = "sha2", feature = "openssl")))]
     pub fn validate<'a, I>(&self, ca_fingerprints: I) -> Result<()>
     where
         I: IntoIterator<Item = &'a Fingerprint>,
@@ -427,6 +429,10 @@ impl Certificate {
     ///
     /// # Errors
     /// Returns [`Error::CertificateValidation`] if the certificate failed to validate
+    ///
+    /// Requires a SHA-2 backend: enable the `sha2` or `openssl` feature (the CA fingerprint
+    /// comparison needs SHA-256).
+    #[cfg(any(feature = "sha2", feature = "openssl"))]
     pub fn validate_at<'a, I>(&self, unix_timestamp: u64, ca_fingerprints: I) -> Result<()>
     where
         I: IntoIterator<Item = &'a Fingerprint>,

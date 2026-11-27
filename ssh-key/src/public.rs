@@ -29,20 +29,25 @@ pub use self::{ecdsa::EcdsaPublicKey, sk::SkEcdsaSha2NistP256};
 
 pub(crate) use self::ssh_format::SshFormat;
 
-use crate::{Algorithm, Error, Fingerprint, HashAlg, Result};
+use crate::{Algorithm, Error, Result};
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+use crate::{Fingerprint, HashAlg};
 use core::str::{self, FromStr};
 use encoding::{Base64Reader, Decode, Reader};
 
+#[cfg(all(feature = "alloc", any(feature = "sha2", feature = "openssl")))]
+use crate::AssociatedHashAlg;
+#[cfg(all(feature = "alloc", any(feature = "sha2", feature = "openssl")))]
+use digest::Digest;
 #[cfg(feature = "alloc")]
 use {
-    crate::{AssociatedHashAlg, Comment, SshSig},
+    crate::{Comment, SshSig},
     alloc::{
         borrow::ToOwned,
         string::{String, ToString},
         vec::Vec,
     },
     encoding::Encode,
-    digest::Digest,
 };
 
 #[cfg(all(feature = "alloc", feature = "serde"))]
@@ -251,7 +256,10 @@ impl PublicKey {
     /// - Returns [`Error::PublicKey`] if this key does not match the one in the signature.
     /// - Returns [`Error::Namespace`] if the provided `namespace` does not match the signature.
     /// - Returns [`Error::Signature`] in the event signature verification failed.
-    #[cfg(feature = "alloc")]
+    ///
+    /// Requires a SHA-2 backend: enable the `sha2` or `openssl` feature. [`PublicKey::verify_prehash`]
+    /// remains available without one.
+    #[cfg(all(feature = "alloc", any(feature = "sha2", feature = "openssl")))]
     pub fn verify(&self, namespace: &str, msg: &[u8], signature: &SshSig) -> Result<()> {
         self.verify_prehash(
             namespace,
@@ -268,7 +276,7 @@ impl PublicKey {
     /// - Returns [`Error::PublicKey`] if this key does not match the one in the signature.
     /// - Returns [`Error::Namespace`] if the provided `namespace` does not match the signature.
     /// - Returns [`Error::Signature`] in the event signature verification failed.
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", any(feature = "sha2", feature = "openssl")))]
     pub fn verify_digest<D: AssociatedHashAlg + Digest>(
         &self,
         namespace: &str,
@@ -378,6 +386,7 @@ impl PublicKey {
     /// Compute key fingerprint.
     ///
     /// Use [`Default::default()`] to use the default hash function (SHA-256).
+    #[cfg(any(feature = "sha2", feature = "openssl"))]
     #[must_use]
     pub fn fingerprint(&self, hash_alg: HashAlg) -> Fingerprint {
         self.key_data.fingerprint(hash_alg)

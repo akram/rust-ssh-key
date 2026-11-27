@@ -73,7 +73,8 @@ impl UnixTime {
     }
 
     /// Get the current time as a Unix timestamp.
-    #[cfg(feature = "std")]
+    /// Only used by [`Certificate::validate`], so gated like it.
+    #[cfg(all(feature = "std", any(feature = "sha2", feature = "openssl")))]
     pub(super) fn now() -> Result<Self> {
         SystemTime::now().try_into()
     }

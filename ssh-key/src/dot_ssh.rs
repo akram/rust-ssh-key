@@ -1,6 +1,8 @@
 //! `~/.ssh` support.
 
-use crate::{Fingerprint, PrivateKey, PublicKey, Result};
+#[cfg(any(feature = "sha2", feature = "openssl"))]
+use crate::Fingerprint;
+use crate::{PrivateKey, PublicKey, Result};
 use core::fmt::{self, Debug};
 use std::{
     env,
@@ -62,6 +64,9 @@ impl DotSsh {
     }
 
     /// Find a private key whose public key has the given key fingerprint.
+    ///
+    /// Requires a SHA-2 backend: enable the `sha2` or `openssl` feature.
+    #[cfg(any(feature = "sha2", feature = "openssl"))]
     #[must_use]
     pub fn private_key_with_fingerprint(&self, fingerprint: Fingerprint) -> Option<PrivateKey> {
         self.private_keys()
@@ -80,6 +85,9 @@ impl DotSsh {
     }
 
     /// Find a public key with the given key fingerprint.
+    ///
+    /// Requires a SHA-2 backend: enable the `sha2` or `openssl` feature.
+    #[cfg(any(feature = "sha2", feature = "openssl"))]
     #[must_use]
     pub fn public_key_with_fingerprint(&self, fingerprint: Fingerprint) -> Option<PublicKey> {
         self.public_keys()

@@ -8,8 +8,10 @@ use encoding::{CheckedSum, Decode, Encode, Reader, Writer};
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
+use bcrypt_pbkdf::bcrypt_pbkdf;
 #[cfg(feature = "encryption")]
-use {crate::Cipher, bcrypt_pbkdf::bcrypt_pbkdf, rand_core::TryCryptoRng, zeroize::Zeroizing};
+use {crate::Cipher, rand_core::TryCryptoRng, zeroize::Zeroizing};
 
 /// Default number of rounds to use for bcrypt-pbkdf.
 #[cfg(feature = "encryption")]
@@ -75,15 +77,37 @@ impl Kdf {
     /// Derive an encryption key from the given password.
     ///
     /// # Errors
-    /// Returns [`Error::Crypto`] in the event the underlying password hashing primitive returns an
-    /// error.
+    /// - Returns [`Error::Crypto`] in the event the underlying password hashing primitive returns
+    ///   an error.
+    /// - Returns [`Error::KdfUnsupported`] on the `openssl` backend: see the note on the
+    ///   [`Kdf::Bcrypt`] refusal below.
     #[cfg(feature = "encryption")]
     pub fn derive(&self, password: impl AsRef<[u8]>, output: &mut [u8]) -> Result<()> {
         match self {
             Kdf::None => Err(Error::Decrypted),
             Kdf::Bcrypt { salt, rounds } => {
-                bcrypt_pbkdf(password, salt, *rounds, output).map_err(|_| Error::Crypto)?;
-                Ok(())
+                // bcrypt-pbkdf is the only KDF the OpenSSH "new format" private
+                // key container defines. It has no OpenSSL-backed implementation
+                // and has never been a FIPS 140-approved algorithm (NIST
+                // SP 800-132 approves PBKDF-style constructions, not bcrypt),
+                // so on the `openssl` backend it is refused outright --
+                // permanently, not as a "not yet ported" gap (same category as
+                // PPK v3's Argon2, see ppk.rs, and RHOAIENG-97009's
+                // `encryption` exclusion in russh's Cargo.toml) -- rather than
+                // silently deriving the encryption key with RustCrypto outside
+                // the FIPS module. Passphrase-protected keys must instead be
+                // converted to encrypted PKCS#8 (PBES2), which has its own
+                // OpenSSL-backed path.
+                #[cfg(feature = "openssl")]
+                {
+                    let _ = (password, salt, rounds, output);
+                    Err(Error::KdfUnsupported)
+                }
+                #[cfg(not(feature = "openssl"))]
+                {
+                    bcrypt_pbkdf(password, salt, *rounds, output).map_err(|_| Error::Crypto)?;
+                    Ok(())
+                }
             }
         }
     }

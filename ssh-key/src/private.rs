@@ -10,8 +10,15 @@
 //! When the `encryption` feature of this crate is enabled, it's possible to
 //! decrypt keys which have been encrypted under a password:
 //!
-#![cfg_attr(feature = "encryption", doc = " ```")]
-#![cfg_attr(not(feature = "encryption"), doc = " ```ignore")]
+//! Note: on the `openssl` backend this is refused for this key format (its
+//! `bcrypt-pbkdf` KDF has no FIPS-approved implementation); use encrypted
+//! PKCS#8 keys there instead. See [`PrivateKey::decrypt`].
+//!
+#![cfg_attr(all(feature = "encryption", not(feature = "openssl")), doc = " ```")]
+#![cfg_attr(
+    not(all(feature = "encryption", not(feature = "openssl"))),
+    doc = " ```ignore"
+)]
 //! # fn main() -> Result<(), ssh_key::Error> {
 //! use ssh_key::PrivateKey;
 //!
@@ -47,11 +54,21 @@
 //! The example below also requires enabling this crate's `getrandom` feature.
 //!
 #![cfg_attr(
-    all(feature = "ed25519", feature = "encryption", feature = "getrandom",),
+    all(
+        feature = "ed25519",
+        feature = "encryption",
+        feature = "getrandom",
+        not(feature = "openssl"),
+    ),
     doc = " ```"
 )]
 #![cfg_attr(
-    not(all(feature = "ed25519", feature = "encryption", feature = "getrandom",)),
+    not(all(
+        feature = "ed25519",
+        feature = "encryption",
+        feature = "getrandom",
+        not(feature = "openssl"),
+    )),
     doc = " ```ignore"
 )]
 //! # fn main() -> Result<(), ssh_key::Error> {
@@ -460,7 +477,12 @@ impl PrivateKey {
     /// password to derive an encryption key.
     ///
     /// # Errors
-    /// Returns [`Error::Decrypted`] if the private key is already decrypted.
+    /// - Returns [`Error::Decrypted`] if the private key is already decrypted.
+    /// - Returns [`Error::KdfUnsupported`] on the `openssl` backend: the OpenSSH
+    ///   private key format's `bcrypt-pbkdf` KDF is refused there (it has no
+    ///   FIPS-approved implementation, so deriving the encryption key via
+    ///   RustCrypto would leave the FIPS module). Convert passphrase-protected
+    ///   keys to encrypted PKCS#8 instead, which that backend supports.
     #[cfg(feature = "encryption")]
     pub fn decrypt(&self, password: impl AsRef<[u8]>) -> Result<Self> {
         let (key, iv) = self.kdf.derive_key_and_iv(self.cipher, password)?;
@@ -486,7 +508,9 @@ impl PrivateKey {
     /// - KDF: [`Kdf::Bcrypt`] (i.e. `bcrypt-pbkdf`)
     ///
     /// # Errors
-    /// Returns [`Error::Encrypted`] if the private key is already encrypted.
+    /// - Returns [`Error::Encrypted`] if the private key is already encrypted.
+    /// - Returns [`Error::KdfUnsupported`] on the `openssl` backend (see
+    ///   [`PrivateKey::decrypt`]'s note on `bcrypt-pbkdf`).
     #[cfg(feature = "encryption")]
     pub fn encrypt<R: TryCryptoRng + ?Sized>(
         &self,
@@ -500,7 +524,9 @@ impl PrivateKey {
     /// derive an encryption key for the provided [`Cipher`].
     ///
     /// # Errors
-    /// Returns [`Error::Encrypted`] if the private key is already encrypted.
+    /// - Returns [`Error::Encrypted`] if the private key is already encrypted.
+    /// - Returns [`Error::KdfUnsupported`] on the `openssl` backend (see
+    ///   [`PrivateKey::decrypt`]'s note on `bcrypt-pbkdf`).
     #[cfg(feature = "encryption")]
     pub fn encrypt_with_cipher<R: TryCryptoRng + ?Sized>(
         &self,
@@ -522,7 +548,10 @@ impl PrivateKey {
     /// configuration.
     ///
     /// # Errors
-    /// Returns [`Error::Encrypted`] if the private key is already encrypted.
+    /// - Returns [`Error::Encrypted`] if the private key is already encrypted.
+    /// - Returns [`Error::KdfUnsupported`] if the KDF is [`Kdf::Bcrypt`] on the
+    ///   `openssl` backend (see [`PrivateKey::decrypt`]'s note on
+    ///   `bcrypt-pbkdf`).
     #[cfg(feature = "encryption")]
     pub fn encrypt_with(
         &self,

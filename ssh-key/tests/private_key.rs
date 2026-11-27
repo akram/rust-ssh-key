@@ -20,11 +20,11 @@ use {
 const OPENSSH_DSA_EXAMPLE: &str = include_str!("examples/id_dsa_1024");
 
 /// Same key, converted by puttygen
-#[cfg(all(feature = "ppk", feature = "alloc"))]
+#[cfg(all(feature = "ppk", feature = "alloc", not(feature = "openssl")))]
 const PPK_DSA_EXAMPLE: &str = include_str!("examples/id_dsa_1024.ppk");
 
 /// Same key, converted and encrypted by puttygen
-#[cfg(all(feature = "ppk", feature = "alloc"))]
+#[cfg(all(feature = "ppk", feature = "alloc", not(feature = "openssl")))]
 const PPK_DSA_EXAMPLE_ENCRYPTED: &str = include_str!("examples/id_dsa_1024_enc.ppk");
 
 /// ECDSA/P-256 OpenSSH-formatted public key
@@ -66,7 +66,7 @@ const OPENSSH_ED25519_64COLS_EXAMPLE: &str = include_str!("examples/id_ed25519.6
 const OPENSSH_RSA_3072_EXAMPLE: &str = include_str!("examples/id_rsa_3072");
 
 /// Same key, converted by puttygen
-#[cfg(all(feature = "ppk", feature = "rsa"))]
+#[cfg(all(feature = "ppk", feature = "rsa", not(feature = "openssl")))]
 const PPK_RSA_3072_EXAMPLE: &str = include_str!("examples/id_rsa_3072.ppk");
 
 /// Same key, converted and encrypted by puttygen
@@ -77,7 +77,7 @@ const PPK_RSA_3072_EXAMPLE: &str = include_str!("examples/id_rsa_3072.ppk");
 // (pre-existing mismatch: the two cfg gates disagreed even before the
 // `encryption` split in RHOAIENG-97009, just never surfaced since every
 // consumer historically requested both features together).
-#[cfg(all(feature = "ppk", feature = "rsa"))]
+#[cfg(all(feature = "ppk", feature = "rsa", not(feature = "openssl")))]
 const PPK_RSA_3072_EXAMPLE_ENCRYPTED: &str = include_str!("examples/id_rsa_3072_enc.ppk");
 
 /// Same key, converted by puttygen

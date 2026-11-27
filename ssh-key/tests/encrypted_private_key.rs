@@ -4,6 +4,9 @@
 
 use hex_literal::hex;
 use ssh_key::{Algorithm, Cipher, Kdf, KdfAlg, PrivateKey};
+// Only the `openssl`-backend refusal tests match on the error value.
+#[cfg(all(feature = "encryption", feature = "openssl"))]
+use ssh_key::Error;
 
 /// Unencrypted Ed25519 OpenSSH-formatted private key.
 #[cfg(feature = "encryption")]
@@ -12,31 +15,31 @@ const OPENSSH_ED25519_EXAMPLE: &str = include_str!("examples/id_ed25519");
 /// AES128-CBC encrypted Ed25519 OpenSSH-formatted private key.
 ///
 /// Plaintext is `OPENSSH_ED25519_EXAMPLE`.
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 const OPENSSH_AES128_CBC_ED25519_EXAMPLE: &str = include_str!("examples/id_ed25519.aes128-cbc.enc");
 
 /// AES192-CBC encrypted Ed25519 OpenSSH-formatted private key.
 ///
 /// Plaintext is `OPENSSH_ED25519_EXAMPLE`.
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 const OPENSSH_AES192_CBC_ED25519_EXAMPLE: &str = include_str!("examples/id_ed25519.aes192-cbc.enc");
 
 /// AES256-CBC encrypted Ed25519 OpenSSH-formatted private key.
 ///
 /// Plaintext is `OPENSSH_ED25519_EXAMPLE`.
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 const OPENSSH_AES256_CBC_ED25519_EXAMPLE: &str = include_str!("examples/id_ed25519.aes256-cbc.enc");
 
 /// AES128-CTR encrypted Ed25519 OpenSSH-formatted private key.
 ///
 /// Plaintext is `OPENSSH_ED25519_EXAMPLE`.
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 const OPENSSH_AES128_CTR_ED25519_EXAMPLE: &str = include_str!("examples/id_ed25519.aes128-ctr.enc");
 
 /// AES192-CTR encrypted Ed25519 OpenSSH-formatted private key.
 ///
 /// Plaintext is `OPENSSH_ED25519_EXAMPLE`.
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 const OPENSSH_AES192_CTR_ED25519_EXAMPLE: &str = include_str!("examples/id_ed25519.aes192-ctr.enc");
 
 /// AES256-CTR encrypted Ed25519 OpenSSH-formatted private key.
@@ -47,7 +50,7 @@ const OPENSSH_AES256_CTR_ED25519_EXAMPLE: &str = include_str!("examples/id_ed255
 /// AES256-GCM encrypted Ed25519 OpenSSH-formatted private key.
 ///
 /// Plaintext is `OPENSSH_ED25519_EXAMPLE`.
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 const OPENSSH_AES128_GCM_ED25519_EXAMPLE: &str = include_str!("examples/id_ed25519.aes128-gcm.enc");
 
 /// AES256-GCM encrypted Ed25519 OpenSSH-formatted private key.
@@ -154,7 +157,7 @@ fn decode_openssh_3des_cbc() {
     );
 }
 
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 #[test]
 fn decrypt_openssh_aes128_ctr() {
     let key_enc = PrivateKey::from_openssh(OPENSSH_AES128_CTR_ED25519_EXAMPLE).unwrap();
@@ -166,7 +169,7 @@ fn decrypt_openssh_aes128_ctr() {
     );
 }
 
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 #[test]
 fn decrypt_openssh_aes192_ctr() {
     let key_enc = PrivateKey::from_openssh(OPENSSH_AES192_CTR_ED25519_EXAMPLE).unwrap();
@@ -178,7 +181,7 @@ fn decrypt_openssh_aes192_ctr() {
     );
 }
 
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 #[test]
 fn decrypt_openssh_aes256_ctr() {
     let key_enc = PrivateKey::from_openssh(OPENSSH_AES256_CTR_ED25519_EXAMPLE).unwrap();
@@ -190,7 +193,7 @@ fn decrypt_openssh_aes256_ctr() {
     );
 }
 
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 #[test]
 fn decrypt_openssh_aes128_cbc() {
     let key_enc = PrivateKey::from_openssh(OPENSSH_AES128_CBC_ED25519_EXAMPLE).unwrap();
@@ -202,7 +205,7 @@ fn decrypt_openssh_aes128_cbc() {
     );
 }
 
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 #[test]
 fn decrypt_openssh_aes192_cbc() {
     let key_enc = PrivateKey::from_openssh(OPENSSH_AES192_CBC_ED25519_EXAMPLE).unwrap();
@@ -214,7 +217,7 @@ fn decrypt_openssh_aes192_cbc() {
     );
 }
 
-#[cfg(feature = "encryption")]
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 #[test]
 fn decrypt_openssh_aes256_cbc() {
     let key_enc = PrivateKey::from_openssh(OPENSSH_AES256_CBC_ED25519_EXAMPLE).unwrap();
@@ -264,7 +267,57 @@ fn decrypt_openssh_aes256_gcm_refused() {
     assert!(key_enc.decrypt(PASSWORD).is_err());
 }
 
-#[cfg(feature = "encryption")]
+// Every openssh-key-v1 encryption (unlike the GCM case above, regardless of
+// cipher) goes through the bcrypt-pbkdf KDF, which the `openssl` backend
+// refuses outright -- bcrypt has never been a FIPS 140-approved algorithm
+// and OpenSSL doesn't implement it, so there is no module-backed path to
+// route the key derivation through (see the note in kdf.rs's `Kdf::derive`).
+// The same refusal therefore pins both directions: decrypting an existing
+// encrypted key and encrypting a new one.
+#[cfg(all(feature = "encryption", feature = "openssl"))]
+#[test]
+fn decrypt_openssh_bcrypt_refused() {
+    let key_enc = PrivateKey::from_openssh(OPENSSH_AES256_CTR_ED25519_EXAMPLE).unwrap();
+    assert_eq!(Cipher::Aes256Ctr, key_enc.cipher());
+    assert!(key_enc.is_encrypted());
+    assert!(matches!(
+        key_enc.decrypt(PASSWORD),
+        Err(Error::KdfUnsupported)
+    ));
+}
+
+#[cfg(all(feature = "encryption", feature = "openssl"))]
+#[test]
+fn derive_bcrypt_refused() {
+    let kdf = Kdf::Bcrypt {
+        salt: vec![0u8; 16],
+        rounds: 16,
+    };
+    let mut okm = [0u8; 48];
+    assert!(matches!(
+        kdf.derive(PASSWORD, &mut okm),
+        Err(Error::KdfUnsupported)
+    ));
+}
+
+#[cfg(all(feature = "encryption", feature = "openssl"))]
+#[test]
+fn encrypt_openssh_bcrypt_refused() {
+    let key_dec = PrivateKey::from_openssh(OPENSSH_ED25519_EXAMPLE).unwrap();
+    let kdf = Kdf::Bcrypt {
+        salt: vec![0u8; 16],
+        rounds: 16,
+    };
+    // `encrypt_with` takes no RNG, so this pins the refusal without needing
+    // the `getrandom` feature (the KDF is consulted before any random
+    // checkint would matter).
+    assert!(matches!(
+        key_dec.encrypt_with(Cipher::Aes256Ctr, kdf, 0, PASSWORD),
+        Err(Error::KdfUnsupported)
+    ));
+}
+
+#[cfg(all(feature = "encryption", not(feature = "openssl")))]
 #[test]
 fn decrypt_openssh_chacha20_poly1305() {
     let key_enc = PrivateKey::from_openssh(OPENSSH_CHACHA20_POLY1305_ED25519_EXAMPLE).unwrap();
@@ -276,7 +329,7 @@ fn decrypt_openssh_chacha20_poly1305() {
     );
 }
 
-#[cfg(feature = "tdes")]
+#[cfg(all(feature = "tdes", not(feature = "openssl")))]
 #[test]
 fn decrypt_openssh_3des() {
     let key_enc = PrivateKey::from_openssh(OPENSSH_3DES_CBC_ED25519_EXAMPLE).unwrap();
@@ -306,7 +359,11 @@ fn encode_openssh_aes256_gcm() {
     );
 }
 
-#[cfg(all(feature = "encryption", feature = "getrandom"))]
+#[cfg(all(
+    feature = "encryption",
+    feature = "getrandom",
+    not(feature = "openssl")
+))]
 #[test]
 fn encrypt_openssh_aes128_cbc() {
     use getrandom::{SysRng, rand_core::UnwrapErr};
@@ -327,7 +384,11 @@ fn encrypt_openssh_aes128_cbc() {
     assert_eq!(key_dec, key_dec2);
 }
 
-#[cfg(all(feature = "encryption", feature = "getrandom"))]
+#[cfg(all(
+    feature = "encryption",
+    feature = "getrandom",
+    not(feature = "openssl")
+))]
 #[test]
 fn encrypt_openssh_aes192_cbc() {
     use getrandom::SysRng;
@@ -347,7 +408,11 @@ fn encrypt_openssh_aes192_cbc() {
     assert_eq!(key_dec, key_dec2);
 }
 
-#[cfg(all(feature = "encryption", feature = "getrandom"))]
+#[cfg(all(
+    feature = "encryption",
+    feature = "getrandom",
+    not(feature = "openssl")
+))]
 #[test]
 fn encrypt_openssh_aes256_cbc() {
     use getrandom::SysRng;
@@ -367,7 +432,11 @@ fn encrypt_openssh_aes256_cbc() {
     assert_eq!(key_dec, key_dec2);
 }
 
-#[cfg(all(feature = "encryption", feature = "getrandom"))]
+#[cfg(all(
+    feature = "encryption",
+    feature = "getrandom",
+    not(feature = "openssl")
+))]
 #[test]
 fn encrypt_openssh_aes128_ctr() {
     use getrandom::SysRng;
@@ -387,7 +456,11 @@ fn encrypt_openssh_aes128_ctr() {
     assert_eq!(key_dec, key_dec2);
 }
 
-#[cfg(all(feature = "encryption", feature = "getrandom"))]
+#[cfg(all(
+    feature = "encryption",
+    feature = "getrandom",
+    not(feature = "openssl")
+))]
 #[test]
 fn encrypt_openssh_aes192_ctr() {
     use getrandom::SysRng;
@@ -407,7 +480,11 @@ fn encrypt_openssh_aes192_ctr() {
     assert_eq!(key_dec, key_dec2);
 }
 
-#[cfg(all(feature = "encryption", feature = "getrandom"))]
+#[cfg(all(
+    feature = "encryption",
+    feature = "getrandom",
+    not(feature = "openssl")
+))]
 #[test]
 fn encrypt_openssh_aes256_ctr() {
     use getrandom::SysRng;
@@ -425,7 +502,11 @@ fn encrypt_openssh_aes256_ctr() {
     assert_eq!(key_dec, key_dec2);
 }
 
-#[cfg(all(feature = "encryption", feature = "getrandom"))]
+#[cfg(all(
+    feature = "encryption",
+    feature = "getrandom",
+    not(feature = "openssl")
+))]
 #[test]
 fn encrypt_openssh_aes128_gcm() {
     use getrandom::SysRng;
@@ -446,7 +527,11 @@ fn encrypt_openssh_aes128_gcm() {
     assert_eq!(key_dec, key_dec2);
 }
 
-#[cfg(all(feature = "encryption", feature = "getrandom"))]
+#[cfg(all(
+    feature = "encryption",
+    feature = "getrandom",
+    not(feature = "openssl")
+))]
 #[test]
 fn encrypt_openssh_aes256_gcm() {
     use getrandom::SysRng;
@@ -467,7 +552,11 @@ fn encrypt_openssh_aes256_gcm() {
     assert_eq!(key_dec, key_dec2);
 }
 
-#[cfg(all(feature = "encryption", feature = "getrandom"))]
+#[cfg(all(
+    feature = "encryption",
+    feature = "getrandom",
+    not(feature = "openssl")
+))]
 #[test]
 fn encrypt_openssh_chacha20_poly1305() {
     use getrandom::SysRng;
@@ -488,7 +577,7 @@ fn encrypt_openssh_chacha20_poly1305() {
     assert_eq!(key_dec, key_dec2);
 }
 
-#[cfg(all(feature = "tdes", feature = "getrandom"))]
+#[cfg(all(feature = "tdes", feature = "getrandom", not(feature = "openssl")))]
 #[test]
 fn encrypt_openssh_3des() {
     use getrandom::SysRng;

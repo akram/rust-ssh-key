@@ -69,6 +69,15 @@ pub enum Error {
     #[cfg(feature = "std")]
     Io(std::io::ErrorKind),
 
+    /// Unsupported key derivation function.
+    ///
+    /// This is returned when a KDF is recognized, but has no implementation
+    /// on the enabled crypto backend: the OpenSSH private key format's
+    /// `bcrypt-pbkdf` is refused on the `openssl` backend, where running it
+    /// via RustCrypto would take the key derivation outside the FIPS module
+    /// (it has never been a FIPS 140-approved algorithm).
+    KdfUnsupported,
+
     /// Namespace invalid.
     Namespace,
 
@@ -124,6 +133,7 @@ impl fmt::Display for Error {
             Error::HashSize => write!(f, "hash is the wrong size for the given algorithm"),
             #[cfg(feature = "std")]
             Error::Io(err) => write!(f, "I/O error: {}", std::io::Error::from(*err)),
+            Error::KdfUnsupported => write!(f, "unsupported key derivation function"),
             Error::Namespace => write!(f, "namespace invalid"),
             #[cfg(feature = "ppk")]
             Error::Ppk(err) => write!(f, "PPK parsing error: {err}"),

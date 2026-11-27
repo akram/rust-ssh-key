@@ -87,7 +87,10 @@ use encoding::{Decode, Encode, LabelError, Reader};
 #[derive(Debug)]
 pub(crate) enum Kdf {
     #[cfg(not(feature = "openssl"))]
-    Argon2 { kdf: Argon2<'static>, salt: Vec<u8> },
+    Argon2 {
+        kdf: Argon2<'static>,
+        salt: Vec<u8>,
+    },
     PpkV2,
 }
 
@@ -266,7 +269,10 @@ pub enum PpkParseError {
     Algorithm(LabelError),
     Header(String),
     Syntax(String),
-    ValueFormat { key: PpkKey, value: String },
+    ValueFormat {
+        key: PpkKey,
+        value: String,
+    },
     HexFormat(String), // FromHexError does not implement Eq
     InvalidInteger(ParseIntError),
     IncorrectMac,

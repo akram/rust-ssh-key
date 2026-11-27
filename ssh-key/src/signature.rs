@@ -22,10 +22,15 @@ use {
     signature::{DigestSigner, DigestVerifier},
 };
 
-#[cfg(any(feature = "p256", feature = "p384", feature = "p521", feature = "openssl"))]
-use crate::{private::EcdsaKeypair, public::EcdsaPublicKey};
 #[cfg(any(feature = "p256", feature = "p384", feature = "p521"))]
 use crate::private::EcdsaPrivateKey;
+#[cfg(any(
+    feature = "p256",
+    feature = "p384",
+    feature = "p521",
+    feature = "openssl"
+))]
+use crate::{private::EcdsaKeypair, public::EcdsaPublicKey};
 
 #[cfg(any(feature = "rsa", feature = "openssl"))]
 use crate::{HashAlg, private::RsaKeypair, public::RsaPublicKey};
@@ -299,7 +304,12 @@ impl Signer<Signature> for private::KeypairData {
         match self {
             #[cfg(feature = "dsa")]
             Self::Dsa(keypair) => keypair.try_sign(message),
-            #[cfg(any(feature = "p256", feature = "p384", feature = "p521", feature = "openssl"))]
+            #[cfg(any(
+                feature = "p256",
+                feature = "p384",
+                feature = "p521",
+                feature = "openssl"
+            ))]
             Self::Ecdsa(keypair) => keypair.try_sign(message),
             #[cfg(any(feature = "ed25519", feature = "openssl"))]
             Self::Ed25519(keypair) => keypair.try_sign(message),
@@ -322,7 +332,12 @@ impl Verifier<Signature> for public::KeyData {
         match self {
             #[cfg(feature = "dsa")]
             Self::Dsa(pk) => pk.verify(message, signature),
-            #[cfg(any(feature = "p256", feature = "p384", feature = "p521", feature = "openssl"))]
+            #[cfg(any(
+                feature = "p256",
+                feature = "p384",
+                feature = "p521",
+                feature = "openssl"
+            ))]
             Self::Ecdsa(pk) => pk.verify(message, signature),
             #[cfg(any(feature = "ed25519", feature = "openssl"))]
             Self::Ed25519(pk) => pk.verify(message, signature),
@@ -641,7 +656,8 @@ mod openssl_ecdsa {
         let group = EcGroup::from_curve_name(curve_nid).map_err(signature::Error::from_source)?;
         let mut ctx = BigNumContext::new().map_err(signature::Error::from_source)?;
         let point = public_point(&group, public_sec1, &mut ctx)?;
-        let eckey = EcKey::from_public_key(&group, &point).map_err(signature::Error::from_source)?;
+        let eckey =
+            EcKey::from_public_key(&group, &point).map_err(signature::Error::from_source)?;
 
         let mut reader = signature.as_bytes();
         let r = Mpint::decode(&mut reader).map_err(signature::Error::from_source)?;
@@ -650,11 +666,13 @@ mod openssl_ecdsa {
             .map_err(signature::Error::from_source)?;
         let s_bn = BigNum::from_slice(s.as_positive_bytes().ok_or_else(signature::Error::new)?)
             .map_err(signature::Error::from_source)?;
-        let sig = EcdsaSig::from_private_components(r_bn, s_bn)
-            .map_err(signature::Error::from_source)?;
+        let sig =
+            EcdsaSig::from_private_components(r_bn, s_bn).map_err(signature::Error::from_source)?;
 
         let hashed = digest(curve_nid, message)?;
-        let ok = sig.verify(&hashed, &eckey).map_err(signature::Error::from_source)?;
+        let ok = sig
+            .verify(&hashed, &eckey)
+            .map_err(signature::Error::from_source)?;
         if ok {
             Ok(())
         } else {
@@ -690,14 +708,22 @@ mod openssl_rsa {
     }
 
     fn bn(mpint: &Mpint) -> signature::Result<BigNum> {
-        BigNum::from_slice(mpint.as_positive_bytes().ok_or_else(signature::Error::new)?)
-            .map_err(signature::Error::from_source)
+        BigNum::from_slice(
+            mpint
+                .as_positive_bytes()
+                .ok_or_else(signature::Error::new)?,
+        )
+        .map_err(signature::Error::from_source)
     }
 
     /// RSA CRT exponents (`dp`, `dq`), not stored by `ssh_key::private::RsaPrivateKey`
     /// but required by OpenSSL's private-key constructor; derived from `d`, `p`, `q`
     /// the same way the (now-superseded) `russh-keys` OpenSSL backend did.
-    fn calc_dp_dq(d: &BigNumRef, p: &BigNumRef, q: &BigNumRef) -> signature::Result<(BigNum, BigNum)> {
+    fn calc_dp_dq(
+        d: &BigNumRef,
+        p: &BigNumRef,
+        q: &BigNumRef,
+    ) -> signature::Result<(BigNum, BigNum)> {
         let one = BigNum::from_u32(1).map_err(signature::Error::from_source)?;
         let p1 = p - one.as_ref();
         let q1 = q - one.as_ref();
@@ -916,26 +942,43 @@ impl TryFrom<&Signature> for p521::ecdsa::Signature {
     }
 }
 
-#[cfg(any(feature = "p256", feature = "p384", feature = "p521", feature = "openssl"))]
+#[cfg(any(
+    feature = "p256",
+    feature = "p384",
+    feature = "p521",
+    feature = "openssl"
+))]
 impl Signer<Signature> for EcdsaKeypair {
     fn try_sign(&self, message: &[u8]) -> signature::Result<Signature> {
         match self {
             #[cfg(feature = "openssl")]
-            Self::NistP256 { private, public } => {
-                openssl_ecdsa::sign(Nid::X9_62_PRIME256V1, private.as_slice(), public.as_bytes(), message, EcdsaCurve::NistP256)
-            }
+            Self::NistP256 { private, public } => openssl_ecdsa::sign(
+                Nid::X9_62_PRIME256V1,
+                private.as_slice(),
+                public.as_bytes(),
+                message,
+                EcdsaCurve::NistP256,
+            ),
             #[cfg(all(feature = "p256", not(feature = "openssl")))]
             Self::NistP256 { private, .. } => private.try_sign(message),
             #[cfg(feature = "openssl")]
-            Self::NistP384 { private, public } => {
-                openssl_ecdsa::sign(Nid::SECP384R1, private.as_slice(), public.as_bytes(), message, EcdsaCurve::NistP384)
-            }
+            Self::NistP384 { private, public } => openssl_ecdsa::sign(
+                Nid::SECP384R1,
+                private.as_slice(),
+                public.as_bytes(),
+                message,
+                EcdsaCurve::NistP384,
+            ),
             #[cfg(all(feature = "p384", not(feature = "openssl")))]
             Self::NistP384 { private, .. } => private.try_sign(message),
             #[cfg(feature = "openssl")]
-            Self::NistP521 { private, public } => {
-                openssl_ecdsa::sign(Nid::SECP521R1, private.as_slice(), public.as_bytes(), message, EcdsaCurve::NistP521)
-            }
+            Self::NistP521 { private, public } => openssl_ecdsa::sign(
+                Nid::SECP521R1,
+                private.as_slice(),
+                public.as_bytes(),
+                message,
+                EcdsaCurve::NistP521,
+            ),
             #[cfg(all(feature = "p521", not(feature = "openssl")))]
             Self::NistP521 { private, .. } => private.try_sign(message),
             #[allow(unreachable_patterns)]
@@ -944,7 +987,12 @@ impl Signer<Signature> for EcdsaKeypair {
     }
 }
 
-#[cfg(any(feature = "p256", feature = "p384", feature = "p521", feature = "openssl"))]
+#[cfg(any(
+    feature = "p256",
+    feature = "p384",
+    feature = "p521",
+    feature = "openssl"
+))]
 impl Verifier<Signature> for EcdsaPublicKey {
     fn verify(&self, message: &[u8], signature: &Signature) -> signature::Result<()> {
         match signature.algorithm {
@@ -954,7 +1002,12 @@ impl Verifier<Signature> for EcdsaPublicKey {
                     let Self::NistP256(point) = self else {
                         return Err(signature.algorithm().unsupported_error().into());
                     };
-                    openssl_ecdsa::verify(Nid::X9_62_PRIME256V1, point.as_bytes(), message, signature)
+                    openssl_ecdsa::verify(
+                        Nid::X9_62_PRIME256V1,
+                        point.as_bytes(),
+                        message,
+                        signature,
+                    )
                 }
 
                 #[cfg(all(feature = "p256", not(feature = "openssl")))]
@@ -1085,15 +1138,19 @@ mod tests {
     use encoding::Encode;
     use hex_literal::hex;
 
-    #[cfg(any(feature = "ed25519", feature = "openssl", all(feature = "rsa", feature = "sha1")))]
+    #[cfg(any(
+        feature = "ed25519",
+        feature = "openssl",
+        all(feature = "rsa", feature = "sha1")
+    ))]
     use signature::Verifier;
     #[cfg(any(feature = "ed25519", feature = "openssl"))]
     use {super::Ed25519Keypair, signature::Signer};
 
-    #[cfg(feature = "p256")]
-    use super::zero_pad_field_bytes;
     #[cfg(any(feature = "p256", feature = "openssl"))]
     use super::Mpint;
+    #[cfg(feature = "p256")]
+    use super::zero_pad_field_bytes;
 
     #[cfg(feature = "openssl")]
     use super::{EcdsaKeypair, EcdsaPublicKey};
@@ -1125,7 +1182,11 @@ mod tests {
     );
 
     /// Example test vector for signing.
-    #[cfg(any(feature = "ed25519", feature = "openssl", all(feature = "rsa", feature = "sha1")))]
+    #[cfg(any(
+        feature = "ed25519",
+        feature = "openssl",
+        all(feature = "rsa", feature = "sha1")
+    ))]
     const EXAMPLE_MSG: &[u8] = b"Hello, world!";
 
     #[cfg(feature = "p256")]
@@ -1351,10 +1412,8 @@ mod tests {
     #[cfg(feature = "openssl")]
     #[test]
     fn sign_and_verify_ecdsa_p256_openssl() {
-        let private: EcdsaPrivateKey<32> = hex!(
-            "74fd583a654d5b3a35ee8fd8a22f96a81537903978be2b413dc6ddd2ce933416"
-        )
-        .into();
+        let private: EcdsaPrivateKey<32> =
+            hex!("74fd583a654d5b3a35ee8fd8a22f96a81537903978be2b413dc6ddd2ce933416").into();
         let public = sec1::EncodedPoint::from_bytes(hex!(
             "04bb7a0af371a55f6f2dacf4b770c4365949dff17e8de57c756692f000eb5452b21b9037008346b68702e8a27d385a088407123202adece4746f9e91e5193b6566"
         ))

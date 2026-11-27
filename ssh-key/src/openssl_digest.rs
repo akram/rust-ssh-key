@@ -9,8 +9,8 @@
 //! is a blanket impl over `Default + Update + FixedOutput + HashMarker`, so
 //! only those four need implementing.
 
-use digest::{FixedOutput, HashMarker, Output, OutputSizeUser, Update};
 use digest::typenum::consts::{U32, U64};
+use digest::{FixedOutput, HashMarker, Output, OutputSizeUser, Update};
 use openssl::hash::{Hasher, MessageDigest};
 
 macro_rules! openssl_digest {
@@ -20,8 +20,9 @@ macro_rules! openssl_digest {
         impl Default for $name {
             fn default() -> Self {
                 $name(
-                    Hasher::new($digest)
-                        .expect("digest init is infallible with a correctly installed OpenSSL backend"),
+                    Hasher::new($digest).expect(
+                        "digest init is infallible with a correctly installed OpenSSL backend",
+                    ),
                 )
             }
         }
@@ -34,18 +35,17 @@ macro_rules! openssl_digest {
 
         impl Update for $name {
             fn update(&mut self, data: &[u8]) {
-                self.0
-                    .update(data)
-                    .expect("digest update is infallible with a correctly installed OpenSSL backend");
+                self.0.update(data).expect(
+                    "digest update is infallible with a correctly installed OpenSSL backend",
+                );
             }
         }
 
         impl FixedOutput for $name {
             fn finalize_into(mut self, out: &mut Output<Self>) {
-                let digest = self
-                    .0
-                    .finish()
-                    .expect("digest finish is infallible with a correctly installed OpenSSL backend");
+                let digest = self.0.finish().expect(
+                    "digest finish is infallible with a correctly installed OpenSSL backend",
+                );
                 out.copy_from_slice(&digest);
             }
         }

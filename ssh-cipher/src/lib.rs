@@ -26,24 +26,28 @@ pub use aead;
 use cipher::array::{Array, typenum::U16};
 use core::{fmt, str};
 
-#[cfg(feature = "aes-rust-crypto")]
+#[cfg(all(feature = "aes-rust-crypto", not(feature = "openssl")))]
 use self::block_cipher::Aes;
 #[cfg(feature = "tdes")]
 use self::block_cipher::Tdes;
-#[cfg(any(feature = "aes-rust-crypto", feature = "chacha20poly1305"))]
+#[cfg(any(feature = "aes-rust-crypto", feature = "tdes"))]
+use self::block_cipher::{BlockMode, sealed::BlockCipher};
+#[cfg(any(
+    all(feature = "aes-rust-crypto", not(feature = "openssl")),
+    feature = "chacha20poly1305"
+))]
 use ::aead::{AeadInOut, KeyInit};
+#[cfg(any(
+    all(feature = "aes-rust-crypto", not(feature = "openssl")),
+    feature = "tdes"
+))]
+use ::cipher::{Block, BlockModeDecrypt, BlockModeEncrypt};
+#[cfg(feature = "aes-rust-crypto")]
+use aead::array::typenum::U12;
+#[cfg(all(feature = "aes-rust-crypto", not(feature = "openssl")))]
+use aes_gcm::{Aes128Gcm, Aes256Gcm};
 #[cfg(feature = "encoding")]
 use encoding::{Label, LabelError};
-#[cfg(any(feature = "aes-rust-crypto", feature = "tdes"))]
-use {
-    self::block_cipher::{BlockMode, sealed::BlockCipher},
-    ::cipher::{Block, BlockModeDecrypt, BlockModeEncrypt},
-};
-#[cfg(feature = "aes-rust-crypto")]
-use {
-    aead::array::typenum::U12,
-    aes_gcm::{Aes128Gcm, Aes256Gcm},
-};
 
 /// AES-128 in block chaining (CBC) mode
 const AES128_CBC: &str = "aes128-cbc";
@@ -362,7 +366,10 @@ impl Cipher {
     ///
     /// # Errors
     /// Returns [`Error::Length`] unless the length of `buffer` is a multiple of the block size.
-    #[cfg(any(feature = "aes-rust-crypto", feature = "tdes"))]
+    #[cfg(any(
+        all(feature = "aes-rust-crypto", not(feature = "openssl")),
+        feature = "tdes"
+    ))]
     fn decrypt_with_block_cipher<C: BlockCipher>(
         self,
         key: &[u8],
@@ -481,7 +488,10 @@ impl Cipher {
     ///
     /// # Errors
     /// Returns [`Error::Length`] unless the length of `buffer` is a multiple of the block size.
-    #[cfg(any(feature = "aes-rust-crypto", feature = "tdes"))]
+    #[cfg(any(
+        all(feature = "aes-rust-crypto", not(feature = "openssl")),
+        feature = "tdes"
+    ))]
     fn encrypt_with_block_cipher<C: BlockCipher>(
         self,
         key: &[u8],

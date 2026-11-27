@@ -12,7 +12,11 @@ use rand_core::CryptoRng;
 
 #[cfg(all(
     feature = "rand_core",
-    any(feature = "p256", feature = "p384", feature = "p521")
+    any(feature = "p256", feature = "p384", feature = "p521"),
+    // Under `openssl`, ECDSA keygen goes through the OpenSSL-backed path
+    // (openssl_ecdsa_keygen below), which draws randomness from OpenSSL's
+    // own RNG rather than `generate_from_rng`.
+    not(feature = "openssl")
 ))]
 use cipher::cipher::common::Generate;
 

@@ -566,7 +566,9 @@ fn decode_rsa_4096_openssh() {
     assert_eq!(b"user@example.com", key.comment().as_bytes());
 }
 
-#[cfg(feature = "rsa-rust-crypto")]
+// The `rsa::PrivateKey` conversions it exercises are only compiled on the
+// RustCrypto backend (the `openssl` backend has its own RSA path).
+#[cfg(all(feature = "rsa-rust-crypto", not(feature = "openssl")))]
 #[test]
 fn round_trip_rsa_3072() {
     let private_key = PrivateKey::from_openssh(OPENSSH_RSA_3072_EXAMPLE).unwrap();

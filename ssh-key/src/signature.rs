@@ -35,24 +35,38 @@ use crate::{private::EcdsaKeypair, public::EcdsaPublicKey};
 #[cfg(any(feature = "rsa", feature = "openssl"))]
 use crate::{HashAlg, private::RsaKeypair, public::RsaPublicKey};
 
-#[cfg(all(feature = "rsa-rust-crypto", not(feature = "openssl")))]
-use sha2::Sha512;
-
 #[cfg(any(
     all(feature = "sha1", feature = "rsa", not(feature = "openssl")),
     feature = "dsa"
 ))]
 use sha1::Sha1;
 
+// SHA-256/512 for signature hashing, via the backend alias from `algorithm`
+// (OpenSSL on the `openssl` feature, RustCrypto `sha2` otherwise), for:
+// - `make_sk_signed_data`, the sk-ed25519/sk-ecdsa-p256 signed-data
+//   construction, which like the rest of the SHA-2-dependent API requires a
+//   SHA-2 backend (`sha2` or `openssl`);
+// - the RustCrypto RSA-PKCS1v15 sign/verify impls (rsa-sha2-256/512), for
+//   which `rsa-rust-crypto` forwards `sha2`.
 #[cfg(any(
-    feature = "ed25519",
-    feature = "p256",
-    all(feature = "rsa", not(feature = "openssl"))
+    all(
+        any(feature = "ed25519", feature = "p256"),
+        any(feature = "sha2", feature = "openssl")
+    ),
+    all(feature = "rsa-rust-crypto", not(feature = "openssl"))
 ))]
-use sha2::Sha256;
+use crate::algorithm::Sha256;
+#[cfg(all(feature = "rsa-rust-crypto", not(feature = "openssl")))]
+use crate::algorithm::Sha512;
 
-#[cfg(any(feature = "dsa", feature = "ed25519", feature = "p256"))]
-use sha2::Digest;
+#[cfg(any(
+    feature = "dsa",
+    all(
+        any(feature = "ed25519", feature = "p256"),
+        any(feature = "sha2", feature = "openssl")
+    )
+))]
+use digest::Digest;
 
 const DSA_COMPONENT_SIZE: usize = 20;
 const DSA_SIGNATURE_SIZE: usize = DSA_COMPONENT_SIZE * 2;
@@ -341,9 +355,12 @@ impl Verifier<Signature> for public::KeyData {
             Self::Ecdsa(pk) => pk.verify(message, signature),
             #[cfg(any(feature = "ed25519", feature = "openssl"))]
             Self::Ed25519(pk) => pk.verify(message, signature),
-            #[cfg(feature = "ed25519")]
+            // The sk-* verify arms (and their `Verifier` impls below) need
+            // SHA-256 for `make_sk_signed_data`, so like the rest of the
+            // SHA-2-dependent API they require a SHA-2 backend.
+            #[cfg(all(feature = "ed25519", any(feature = "sha2", feature = "openssl")))]
             Self::SkEd25519(pk) => pk.verify(message, signature),
-            #[cfg(feature = "p256")]
+            #[cfg(all(feature = "p256", any(feature = "sha2", feature = "openssl")))]
             Self::SkEcdsaSha2NistP256(pk) => pk.verify(message, signature),
             #[cfg(feature = "rsa")]
             Self::Rsa(pk) => pk.verify(message, signature),
@@ -525,7 +542,10 @@ impl Verifier<Signature> for Ed25519PublicKey {
     }
 }
 
-#[cfg(feature = "ed25519")]
+// These sk-* impls hash the application name and message with SHA-256
+// (`make_sk_signed_data` below), so they require a SHA-2 backend (`sha2` or
+// `openssl`), like the rest of the SHA-2-dependent API.
+#[cfg(all(feature = "ed25519", any(feature = "sha2", feature = "openssl")))]
 impl Verifier<Signature> for public::SkEd25519 {
     fn verify(&self, message: &[u8], signature: &Signature) -> signature::Result<()> {
         let (signature, flags_and_counter) = split_sk_signature(signature)?;
@@ -537,7 +557,7 @@ impl Verifier<Signature> for public::SkEd25519 {
     }
 }
 
-#[cfg(feature = "p256")]
+#[cfg(all(feature = "p256", any(feature = "sha2", feature = "openssl")))]
 impl Verifier<Signature> for public::SkEcdsaSha2NistP256 {
     fn verify(&self, message: &[u8], signature: &Signature) -> signature::Result<()> {
         let (signature_bytes, flags_and_counter) = split_sk_signature(signature)?;
@@ -549,7 +569,10 @@ impl Verifier<Signature> for public::SkEcdsaSha2NistP256 {
     }
 }
 
-#[cfg(any(feature = "p256", feature = "ed25519"))]
+#[cfg(all(
+    any(feature = "p256", feature = "ed25519"),
+    any(feature = "sha2", feature = "openssl")
+))]
 fn make_sk_signed_data(application: &str, flags_and_counter: &[u8], message: &[u8]) -> Vec<u8> {
     const SHA256_OUTPUT_LENGTH: usize = 32;
     const SIGNED_SK_DATA_LENGTH: usize = 2 * SHA256_OUTPUT_LENGTH + SK_SIGNATURE_TRAILER_SIZE;
@@ -561,7 +584,10 @@ fn make_sk_signed_data(application: &str, flags_and_counter: &[u8], message: &[u
     signed_data
 }
 
-#[cfg(any(feature = "p256", feature = "ed25519"))]
+#[cfg(all(
+    any(feature = "p256", feature = "ed25519"),
+    any(feature = "sha2", feature = "openssl")
+))]
 fn split_sk_signature(signature: &Signature) -> Result<(&[u8], &[u8])> {
     let signature_bytes = signature.as_bytes();
     let signature_len = signature_bytes
@@ -996,6 +1022,10 @@ impl Signer<Signature> for EcdsaKeypair {
 impl Verifier<Signature> for EcdsaPublicKey {
     fn verify(&self, message: &[u8], signature: &Signature) -> signature::Result<()> {
         match signature.algorithm {
+            // The inner match's arms are each feature-gated (per-curve and
+            // per-backend), so it only looks collapsible when a single curve
+            // backend is compiled in.
+            #[allow(clippy::collapsible_match)]
             Algorithm::Ecdsa { curve } => match curve {
                 #[cfg(feature = "openssl")]
                 EcdsaCurve::NistP256 => {

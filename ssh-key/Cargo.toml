@@ -120,9 +120,15 @@ rand_core = ["dep:rand_core", "cipher/rand_core"]
 # RustCrypto `rsa` crate needed for that by itself). `rsa-rust-crypto`
 # below is the separate, explicit opt-in for the RustCrypto backend;
 # `openssl` has its own sign/verify/keygen/format path and doesn't need
-# either.
+# either. `rsa-rust-crypto` forwards `sha2` because its PKCS1v15 impls
+# sign/verify rsa-sha2-256/512 (and public/private/rsa.rs's PKCS#1
+# encoding helpers hash with SHA-256/512) -- upstream hard-required the
+# hashing crate alongside the `rsa` crate; keeping that coupling explicit
+# here avoids an unresolved-import error on `rsa-rust-crypto` without
+# `sha2` (the alias in algorithm.rs resolves to the RustCrypto crate
+# only when `sha2` is in the graph).
 rsa = ["alloc", "encoding/bigint", "rand_core"]
-rsa-rust-crypto = ["rsa", "dep:rsa"]
+rsa-rust-crypto = ["rsa", "dep:rsa", "sha2"]
 sha1 = ["dep:sha1"]
 tdes = ["cipher/tdes", "encryption"]
 
